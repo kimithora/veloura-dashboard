@@ -1,0 +1,101 @@
+{% extends 'base.html' %}
+
+{% block title %}Dokumen — VELOURA{% endblock %}
+{% block page_title %}Dokumen{% endblock %}
+{% block page_subtitle %}Invoice, bukti pembayaran, dan lampiran order{% endblock %}
+
+{% block content %}
+<div class="row g-3 mb-4">
+  <div class="col-md-4">
+    <div class="stat-card">
+      <div class="label">Total Dokumen</div>
+      <p class="value">{{ total }}</p>
+    </div>
+  </div>
+  <div class="col-md-4">
+    <div class="stat-card">
+      <div class="label">Invoice</div>
+      <p class="value">{{ invoice_count }}</p>
+    </div>
+  </div>
+  <div class="col-md-4">
+    <div class="stat-card">
+      <div class="label">Bukti Pembayaran</div>
+      <p class="value">{{ proof_count }}</p>
+    </div>
+  </div>
+</div>
+
+<div class="section">
+  <div class="section-header">
+    <h2 class="section-title"><i data-lucide="folder-open"></i> Semua Dokumen</h2>
+  </div>
+
+  <form method="get" class="row g-3 mb-4 align-items-end">
+    <div class="col-md-6">
+      <label class="form-label">Cari dokumen</label>
+      <div class="input-group">
+        <span class="input-group-text"><i data-lucide="search"></i></span>
+        <input type="text" name="q" class="form-control" value="{{ q }}"
+               placeholder="No. transaksi, no. order, nama pelanggan…">
+      </div>
+    </div>
+    <div class="col-md-2 d-grid">
+      <button class="btn btn-charcoal" type="submit"><i data-lucide="search"></i> Cari</button>
+    </div>
+    {% if q %}
+    <div class="col-md-2 d-grid">
+      <a href="{% url 'documents:index' %}" class="btn btn-outline-gold"><i data-lucide="rotate-ccw"></i> Reset</a>
+    </div>
+    {% endif %}
+  </form>
+
+  {% if docs %}
+  <div class="table-responsive">
+    <table class="table">
+      <thead>
+        <tr>
+          <th>Dokumen</th>
+          <th>Jenis</th>
+          <th>Pelanggan</th>
+          <th>Tanggal</th>
+          <th>Ukuran</th>
+          <th style="width:120px;">Aksi</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for d in docs %}
+        <tr>
+          <td><i data-lucide="{{ d.icon }}"></i> {{ d.name }}</td>
+          <td><span class="badge badge-soft">{{ d.kind }}</span></td>
+          <td>{{ d.owner }}</td>
+          <td>{{ d.date|date:'d M Y H:i' }}</td>
+          <td>{{ d.size }}</td>
+          <td>
+            <a href="{{ d.url }}" class="btn btn-sm btn-charcoal"
+               {% if d.external %}target="_blank" rel="noopener"{% endif %}>
+              <i data-lucide="eye"></i> Buka
+            </a>
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <div class="empty-state">
+    <i data-lucide="file-x"></i>
+    <h3>Tidak ada dokumen</h3>
+    <p>{% if q %}Tidak ada dokumen yang cocok dengan "{{ q }}".{% else %}Belum ada invoice atau bukti pembayaran yang tersimpan.{% endif %}</p>
+  </div>
+  {% endif %}
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+  document.addEventListener('DOMContentLoaded', function () {
+    if (typeof lucide !== 'undefined') lucide.createIcons();
+  });
+</script>
+{% endblock %}
