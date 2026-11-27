@@ -75,7 +75,8 @@ class DesignCreateView(RoleRequiredMixin, CreateView):
         if order_pk:
             self.preselect_order = get_object_or_404(Order, pk=order_pk)
             # Designer cannot create a design for another designer's order.
-            if request.user.has_role('DESIGNER'):
+            # Cek autentikasi dulu agar request anonim tidak error 500.
+            if request.user.is_authenticated and request.user.has_role('DESIGNER'):
                 if self.preselect_order.designer_id not in (None, request.user.pk):
                     return self.handle_no_permission()
         return super().dispatch(request, *args, **kwargs)

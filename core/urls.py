@@ -13,4 +13,5 @@ urlpatterns = [
     path('admin-dashboard/', views.admin_dashboard, name='admin_dashboard'),
     path('cashier-dashboard/', views.cashier_dashboard, name='cashier_dashboard'),
     path('designer-dashboard/', views.designer_dashboard, name='designer_dashboard'),
+    path('search/', views.search, name='search'),
 ]

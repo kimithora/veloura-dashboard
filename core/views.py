@@ -7,9 +7,10 @@ real business statistics.
 
 from datetime import date, timedelta
 
-from django.db.models import Sum
+from django.db.models import Q, Sum
 from django.shortcuts import render, redirect
 from django.contrib.auth.decorators import login_required
+from django.urls import reverse
 from django.utils import timezone
 from django.views.decorators.http import require_http_methods
 
@@ -148,3 +149,79 @@ def health_check(request):
     """Simple health check endpoint."""
     from django.http import JsonResponse
     return JsonResponse({'status': 'ok', 'site': 'VELOURA'})
+
+
+@login_required
+def search(request):
+    """
+    Global search: produk, varian, pelanggan, order, transaksi, pembayaran.
+    Query ?q=... — hasil ditampilkan per kategori.
+    """
+    from catalog.models import Product, ProductVariant
+    from customers.models import Customer
+    from orders.models import Order
+    from sales.models import Transaction
+
+    q = (request.GET.get('q') or '').strip()
+    role = getattr(request.user, 'role', None)
+    code = role.code if role else ''
+
+    ctx = {'q': q, 'results': {}, 'total': 0}
+    if len(q) < 2:
+        return render(request, 'core/search.html', ctx)
+
+    like = q
+    results = {}
+
+    if code in ('ADMIN', 'CASHIER', 'DESIGNER'):
+        results['Produk'] = [
+            {'label': f'{p.sku} — {p.name}',
+             'url': reverse('catalog:product_detail', args=[p.pk]),
+             'meta': p.get_status_display()}
+            for p in Product.objects.filter(
+                Q(name__icontains=like) | Q(sku__icontains=like)
+            )[:10]
+        ]
+        results['Varian'] = [
+            {'label': f'{v.sku} — {v.product.name} ({v.size}/{v.color})',
+             'url': reverse('catalog:product_detail', args=[v.product_id]),
+             'meta': f'Stok: {v.stock_quantity}'}
+            for v in ProductVariant.objects.filter(
+                Q(sku__icontains=like) | Q(barcode__icontains=like)
+                | Q(product__name__icontains=like)
+            ).select_related('product')[:10]
+        ]
+        results['Pelanggan'] = [
+            {'label': str(c), 'url': None, 'meta': c.phone or c.email or ''}
+            for c in Customer.objects.filter(
+                Q(full_name__icontains=like) | Q(phone__icontains=like)
+                | Q(email__icontains=like)
+            )[:10]
+        ]
+        results['Order'] = [
+            {'label': f'{o.order_number} — {o.customer}',
+             'url': reverse('orders:order_detail', args=[o.pk]),
+             'meta': o.get_status_display()}
+            for o in Order.objects.filter(
+                Q(order_number__icontains=like)
+                | Q(customer__full_name__icontains=like)
+            )[:10]
+        ]
+
+    if code in ('ADMIN', 'CASHIER'):
+        results['Transaksi'] = [
+            {'label': t.transaction_number,
+             'url': reverse('sales:transaction_detail', args=[t.pk]),
+             'meta': '{} — {:,.0f}'.format(
+                 t.get_payment_status_display(), float(t.grand_total))}
+            for t in Transaction.objects.filter(
+                Q(transaction_number__icontains=like)
+                | Q(customer__full_name__icontains=like)
+                | Q(cashier__username__icontains=like)
+            ).select_related('customer', 'cashier')[:10]
+        ]
+
+    results = {k: v for k, v in results.items() if v}
+    ctx['results'] = results
+    ctx['total'] = sum(len(v) for v in results.values())
+    return render(request, 'core/search.html', ctx)

@@ -1,0 +1,66 @@
+{% extends 'base.html' %}
+
+{% block title %}Pencarian — VELOURA{% endblock %}
+{% block page_title %}Pencarian{% endblock %}
+{% block page_subtitle %}{% if q %}"{{ q }}" — {{ total }} hasil{% else %}Ketik kata kunci di kolom pencarian atas{% endif %}{% endblock %}
+
+{% block content %}
+<div class="section">
+  <form method="get" class="row g-3 align-items-end mb-4">
+    <div class="col-md-8">
+      <label class="form-label">Kata kunci</label>
+      <div class="input-group">
+        <span class="input-group-text"><i data-lucide="search"></i></span>
+        <input type="text" name="q" class="form-control" value="{{ q }}"
+               placeholder="Produk, SKU, barcode, pelanggan, order, transaksi…" autofocus>
+      </div>
+    </div>
+    <div class="col-md-2 d-grid">
+      <button class="btn btn-charcoal" type="submit"><i data-lucide="search"></i> Cari</button>
+    </div>
+  </form>
+
+  {% if q and not total %}
+  <div class="empty-state">
+    <i data-lucide="search-x"></i>
+    <h3>Tidak ada hasil</h3>
+    <p>Tidak ada data yang cocok dengan "{{ q }}". Coba kata kunci lain.</p>
+  </div>
+  {% endif %}
+
+  {% for category, items in results.items %}
+  <div class="mb-4">
+    <h3 style="font-family:'Playfair Display',serif;font-size:1.1rem;">
+      <i data-lucide="folder-search"></i> {{ category }}
+      <span class="badge badge-soft">{{ items|length }}</span>
+    </h3>
+    <div class="table-responsive">
+      <table class="table">
+        <thead><tr><th>Hasil</th><th>Info</th><th style="width:80px;"></th></tr></thead>
+        <tbody>
+          {% for item in items %}
+          <tr>
+            <td>{{ item.label }}</td>
+            <td class="text-muted">{{ item.meta }}</td>
+            <td>
+              {% if item.url %}
+              <a href="{{ item.url }}" class="btn btn-sm btn-charcoal"><i data-lucide="eye"></i></a>
+              {% endif %}
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+  {% endfor %}
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+  document.addEventListener('DOMContentLoaded', function () {
+    if (typeof lucide !== 'undefined') lucide.createIcons();
+  });
+</script>
+{% endblock %}
