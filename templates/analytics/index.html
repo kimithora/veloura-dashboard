@@ -1,0 +1,208 @@
+{% extends 'base.html' %}
+
+{% block title %}Analytics — VELOURA{% endblock %}
+{% block page_title %}Analytics{% endblock %}
+{% block page_subtitle %}Insight penjualan {{ month_ago|date:'d M Y' }} – {{ today|date:'d M Y' }}{% endblock %}
+
+{% block content %}
+<!-- Stat cards -->
+<div class="row g-3 mb-4">
+  <div class="col-md-3">
+    <div class="stat-card">
+      <div class="icon gold"><i data-lucide="banknote"></i></div>
+      <div class="label">Revenue ({{ days_label }} hari)</div>
+      <p class="value">Rp {{ revenue|floatformat:0 }}</p>
+    </div>
+  </div>
+  <div class="col-md-3">
+    <div class="stat-card">
+      <div class="icon ivory"><i data-lucide="shopping-bag"></i></div>
+      <div class="label">Total Order</div>
+      <p class="value">{{ order_count }}</p>
+    </div>
+  </div>
+  <div class="col-md-3">
+    <div class="stat-card">
+      <div class="icon gray"><i data-lucide="trophy"></i></div>
+      <div class="label">Produk Terlaris</div>
+      <p class="value" style="font-size:1.2rem;">{{ top_product.product__name|default:'—' }}</p>
+      <span class="delta neutral">{{ top_product.qty|default:0 }} terjual</span>
+    </div>
+  </div>
+  <div class="col-md-3">
+    <div class="stat-card">
+      <div class="icon" style="background:rgba(198,40,40,0.1);color:#c62828;"><i data-lucide="alert-triangle"></i></div>
+      <div class="label">Stok Menipis</div>
+      <p class="value">{{ low_stock_products|length }}</p>
+      <span class="delta {% if low_stock_products %}down{% else %}up{% endif %}">
+        {{ low_stock_products|yesno:'Perlu restock,Aman' }}
+      </span>
+    </div>
+  </div>
+</div>
+
+<div class="row g-3 mb-4">
+  <!-- Sales trend -->
+  <div class="col-lg-8">
+    <div class="section h-100">
+      <div class="section-header">
+        <h2 class="section-title"><i data-lucide="trending-up"></i> Tren Penjualan ({{ days_label }} hari)</h2>
+        <span class="badge badge-soft">Puncak: Rp {{ peak|floatformat:0 }}</span>
+      </div>
+      {% if has_sales %}
+      <div class="chart-wrap">
+        {{ chart_svg|safe }}
+      </div>
+      {% else %}
+      <div class="empty-state">
+        <i data-lucide="bar-chart-3"></i>
+        <h3>No sales yet</h3>
+        <p>Belum ada penjualan pada periode ini.</p>
+      </div>
+      {% endif %}
+    </div>
+  </div>
+
+  <!-- Payment methods -->
+  <div class="col-lg-4">
+    <div class="section h-100">
+      <div class="section-header">
+        <h2 class="section-title"><i data-lucide="credit-card"></i> Metode Pembayaran</h2>
+      </div>
+      {% if methods %}
+        {% for m in methods %}
+        <div class="bar-row mb-3">
+          <div class="bar-meta">
+            <span>{{ m.label }}</span>
+            <strong>Rp {{ m.total|floatformat:0 }}</strong>
+          </div>
+          <div class="bar-track">
+            <div class="bar-fill" style="width:{% widthratio m.total method_total 100 %}%;"></div>
+          </div>
+          <small class="text-muted">{{ m.count }} pembayaran</small>
+        </div>
+        {% endfor %}
+      {% else %}
+        <p class="text-muted mb-0">Belum ada pembayaran.</p>
+      {% endif %}
+    </div>
+  </div>
+</div>
+
+<div class="row g-3 mb-4">
+  <!-- Top products -->
+  <div class="col-lg-6">
+    <div class="section h-100">
+      <div class="section-header">
+        <h2 class="section-title"><i data-lucide="star"></i> Top Produk</h2>
+      </div>
+      {% if top_products %}
+        {% for p in top_products %}
+        <div class="bar-row mb-3">
+          <div class="bar-meta">
+            <span>{{ p.product__name }}</span>
+            <strong>{{ p.qty }} unit · Rp {{ p.revenue|floatformat:0 }}</strong>
+          </div>
+          <div class="bar-track">
+            <div class="bar-fill gold" style="width:{% widthratio p.qty max_qty 100 %}%;"></div>
+          </div>
+        </div>
+        {% endfor %}
+      {% else %}
+        <p class="text-muted mb-0">Belum ada data penjualan.</p>
+      {% endif %}
+    </div>
+  </div>
+
+  <!-- Order status -->
+  <div class="col-lg-6">
+    <div class="section h-100">
+      <div class="section-header">
+        <h2 class="section-title"><i data-lucide="clipboard-list"></i> Status Order</h2>
+      </div>
+      {% if order_statuses %}
+        {% for s in order_statuses %}
+        <div class="d-flex align-items-center justify-content-between py-2 border-bottom">
+          <span class="badge-status {{ s.status|lower }}">{{ s.get_status_display }}</span>
+          <div class="flex-grow-1 mx-3">
+            <div class="bar-track">
+              <div class="bar-fill" style="width:{% widthratio s.count status_total 100 %}%;"></div>
+            </div>
+          </div>
+          <strong>{{ s.count }}</strong>
+        </div>
+        {% endfor %}
+      {% else %}
+        <p class="text-muted mb-0">Belum ada order.</p>
+      {% endif %}
+    </div>
+  </div>
+</div>
+
+<div class="row g-3">
+  <!-- Low stock materials -->
+  <div class="col-lg-6">
+    <div class="section h-100">
+      <div class="section-header">
+        <h2 class="section-title"><i data-lucide="package-minus"></i> Bahan di Bawah Minimum</h2>
+      </div>
+      {% if critical_materials %}
+      <div class="table-responsive">
+        <table class="table">
+          <thead><tr><th>Bahan</th><th>Stok</th><th>Min.</th><th>Satuan</th></tr></thead>
+          <tbody>
+            {% for m in critical_materials %}
+            <tr>
+              <td>{{ m.name }}</td>
+              <td><strong style="color:#c62828;">{{ m.quantity }}</strong></td>
+              <td>{{ m.min_stock }}</td>
+              <td>{{ m.unit }}</td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      {% else %}
+      <p class="text-muted mb-0">Semua stok bahan aman. ✓</p>
+      {% endif %}
+    </div>
+  </div>
+
+  <!-- Low stock products -->
+  <div class="col-lg-6">
+    <div class="section h-100">
+      <div class="section-header">
+        <h2 class="section-title"><i data-lucide="shirt"></i> Produk Stok Tipis</h2>
+      </div>
+      {% if low_stock_products %}
+      <div class="table-responsive">
+        <table class="table">
+          <thead><tr><th>Produk</th><th>SKU</th><th>Stok</th></tr></thead>
+          <tbody>
+            {% for p in low_stock_products %}
+            <tr>
+              <td><a href="{% url 'catalog:product_detail' p.pk %}">{{ p.name }}</a></td>
+              <td>{{ p.sku }}</td>
+              <td><strong style="color:#c62828;">{{ p.stock_quantity }}</strong></td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      {% else %}
+      <p class="text-muted mb-0">Semua stok produk aman. ✓</p>
+      {% endif %}
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block extra_css %}
+<style>
+  .chart-wrap svg { width: 100%; height: 260px; display: block; }
+  .bar-row .bar-meta { display: flex; justify-content: space-between; font-size: .88rem; margin-bottom: .35rem; }
+  .bar-track { height: 10px; background: var(--veloura-border, #e8e2d9); border-radius: 99px; overflow: hidden; }
+  .bar-fill { height: 100%; background: var(--veloura-charcoal, #2b2b2b); border-radius: 99px; }
+  .bar-fill.gold { background: var(--veloura-gold, #b9975c); }
+</style>
+{% endblock %}
