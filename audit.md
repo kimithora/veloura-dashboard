@@ -203,7 +203,7 @@ Smoke test "Custom Order Payment": record DP 300rb → confirm → dp=300rb ✅;
 - Seluruh bug di atas diuji via smoke test manual end-to-end (login sebagai `designer` & `cashier`; buat order → measurement → design → production → request → usage → fitting → QC). Semua HTTP 200 beserta status DB (`created_by`/`updated_by`, `designer` otomatis, klaim unassigned). Check `python manage.py check` lolos.
 - Designer berbeda tidak bisa saling mengakses order/qc/design masing-masing → 403 diverifikasi.
 - Tes data (`Full smoke order`, dll.) sudah dibersihkan dari database; seluruh data bisnis dikosongkan lagi pada 19 Nov 2026 untuk demo.
-- Masih belum ada test otomatis (0 test). Disarankan menambahkan `TestCase` untuk alur designer dan cashier (create order, claim order, downstream create) agar tidak regresi di masa depan.
-- `analytics/`, `notifications/`, `documents/` masih placeholder (lihat progress.md).
+- Test otomatis tersedia sejak Fase 6 dan diperluas pada 20 Nov 2026: **160 test** pada `accounts`, `sales`, `payments`, `orders`, `designs`, `production`, `analytics`, `notifications`, dan `documents` (akses role, alur POS/pembayaran, workflow designer, render halaman, CSV export, isolasi notifikasi, proteksi path traversal, pencarian global). `python manage.py test` lolos semua. Rincian di [progress.md](./progress.md#pengujian-otomatis-20-november-2026).
+- `analytics/`, `notifications/`, `documents/` **sudah bukan placeholder** — lihat progress.md Fase 6.
 - Perubahan N-1 s/d N-6 masih berupa working tree yang belum di-commit.
 

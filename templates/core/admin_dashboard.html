@@ -49,14 +49,20 @@
   </a>
 
   <div class="divider"></div>
-  <div class="nav-group-label">Coming Soon</div>
-  <a href="{% url 'analytics:index' %}" class="nav-link" onclick="return false;" data-confirm="Analytics coming in Phase 6.">
+  <div class="nav-group-label">Insights &amp; Docs</div>
+  <a href="{% url 'analytics:index' %}" class="nav-link">
     <i data-lucide="bar-chart-2"></i> Analytics
   </a>
-  <a href="{% url 'sales:transaction_list' %}" class="nav-link" onclick="return false;" data-confirm="Reports coming in Phase 6.">
-    <i data-lucide="file-text"></i> Reports
+  <a href="{% url 'analytics:report' %}" class="nav-link">
+    <i data-lucide="file-text"></i> Laporan Penjualan
   </a>
-  <a href="#" class="nav-link" onclick="return false;" data-confirm="System settings coming in Phase 6.">
+  <a href="{% url 'documents:index' %}" class="nav-link">
+    <i data-lucide="folder-open"></i> Dokumen
+  </a>
+  <a href="{% url 'notifications:index' %}" class="nav-link">
+    <i data-lucide="bell"></i> Notifikasi
+  </a>
+  <a href="#" class="nav-link" onclick="return false;" data-confirm="System settings coming in a future phase.">
     <i data-lucide="settings"></i> System Settings
   </a>
 {% endblock %}

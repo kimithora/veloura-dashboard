@@ -31,6 +31,15 @@
   <a href="{% url 'production:qc_list' %}" class="nav-link">
     <i data-lucide="check-circle-2"></i> Quality Control
   </a>
+
+  <div class="divider"></div>
+  <div class="nav-group-label">Lainnya</div>
+  <a href="{% url 'documents:index' %}" class="nav-link">
+    <i data-lucide="folder-open"></i> Dokumen
+  </a>
+  <a href="{% url 'notifications:index' %}" class="nav-link">
+    <i data-lucide="bell"></i> Notifikasi
+  </a>
 {% endblock %}
 
 {% block content %}

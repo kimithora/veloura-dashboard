@@ -1,0 +1,14 @@
+# Manifest dependency VELOURA — Fashion Management System
+# Install: pip install -r requirements.txt
+#
+# Diverifikasi pada Python 3.14 / Windows (20 November 2026).
+
+Django==6.0.10
+pillow==13.0.0
+python-barcode==0.16.1
+reportlab==5.1.0
+
+# --- Opsional -------------------------------------------------------------
+# Dukungan MariaDB/MySQL (lihat bagian "Database Migration to MariaDB/MySQL"
+# di README.md). Aktifkan dengan mengeset variabel lingkungan DB_ENGINE.
+# mysqlclient==2.2.7

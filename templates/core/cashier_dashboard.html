@@ -56,11 +56,14 @@
 
   <div class="divider"></div>
   <div class="nav-group-label">Reports</div>
-  <a href="{% url 'sales:transaction_list' %}" class="nav-link">
-    <i data-lucide="file-text"></i> Sales Reports
+  <a href="{% url 'analytics:report' %}" class="nav-link">
+    <i data-lucide="file-text"></i> Laporan Penjualan
   </a>
-  <a href="{% url 'sales:transaction_list' %}" class="nav-link">
-    <i data-lucide="printer"></i> Invoices (from transactions)
+  <a href="{% url 'documents:index' %}" class="nav-link">
+    <i data-lucide="folder-open"></i> Dokumen &amp; Invoice
+  </a>
+  <a href="{% url 'notifications:index' %}" class="nav-link">
+    <i data-lucide="bell"></i> Notifikasi
   </a>
 {% endblock %}
 
