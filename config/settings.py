@@ -84,6 +84,7 @@ TEMPLATES = [
                 'django.contrib.auth.context_processors.auth',
                 'django.contrib.messages.context_processors.messages',
                 'core.context_processors.veloura_context',
+                'notifications.context_processors.notification_count',
             ],
         },
     },

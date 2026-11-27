@@ -1,0 +1,61 @@
+{% extends 'base.html' %}
+
+{% block title %}Notifikasi — VELOURA{% endblock %}
+{% block page_title %}Notifikasi{% endblock %}
+{% block page_subtitle %}{{ unread_count }} notifikasi belum dibaca{% endblock %}
+
+{% block content %}
+<div class="section">
+  <div class="section-header">
+    <h2 class="section-title"><i data-lucide="bell"></i> Semua Notifikasi</h2>
+    <form method="post" action="{% url 'notifications:read_all' %}">
+      {% csrf_token %}
+      <button class="btn btn-outline-gold" {% if not unread_count %}disabled{% endif %}>
+        <i data-lucide="check-check"></i> Tandai semua dibaca
+      </button>
+    </form>
+  </div>
+
+  {% if notifications %}
+  <div class="list-group list-flush">
+    {% for n in notifications %}
+    <a href="{% url 'notifications:read' n.pk %}"
+       class="list-group-item list-group-item-action d-flex gap-3 py-3 {% if not n.is_read %}fw-semibold{% endif %}"
+       style="{% if not n.is_read %}background:rgba(185,151,92,0.06);{% endif %}">
+      <span class="badge-status {% if n.is_read %}draft{% else %}approved{% endif %}" style="align-self:flex-start;">
+        <i data-lucide="{{ n.icon }}"></i>
+      </span>
+      <div class="flex-grow-1">
+        <div class="d-flex justify-content-between">
+          <strong>{{ n.title }}</strong>
+          <small class="text-muted">{{ n.created_at|date:'d M Y H:i' }}</small>
+        </div>
+        <p class="mb-1 text-muted">{{ n.message }}</p>
+        {% if n.url %}
+        <small class="text-muted"><i data-lucide="arrow-right" style="width:12px;height:12px;"></i> Buka detail</small>
+        {% endif %}
+      </div>
+      {% if not n.is_read %}
+      <span class="badge-count" style="display:inline-block;position:static;">!</span>
+      {% endif %}
+    </a>
+    {% endfor %}
+  </div>
+  {% include 'catalog/pagination.html' %}
+  {% else %}
+  <div class="empty-state">
+    <i data-lucide="bell-off"></i>
+    <h3>Belum ada notifikasi</h3>
+    <p>Notifikasi baru akan muncul di sini saat ada aktivitas penting.</p>
+  </div>
+  {% endif %}
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+  document.addEventListener('DOMContentLoaded', function () {
+    if (typeof lucide !== 'undefined') lucide.createIcons();
+  });
+</script>
+{% endblock %}

@@ -77,7 +77,7 @@
       </div>
       {% endif %}
 
-      {% if transaction.payments.filter(status='PENDING').exists %}
+      {% if has_pending_payment %}
       <div class="alert alert-gold mt-3">
         Ada pembayaran yang menunggu konfirmasi. Konfirmasi pembayaran untuk menyelesaikan transaksi.
       </div>

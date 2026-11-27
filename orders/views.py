@@ -99,7 +99,25 @@ class OrderCreateView(RoleRequiredMixin, CreateView):
         form.instance.created_by = self.request.user
         form.instance.updated_by = self.request.user
         messages.success(self.request, 'Custom order created successfully.')
-        return super().form_valid(form)
+        response = super().form_valid(form)
+        # Notifikasi: order baru untuk admin & designer terkait.
+        from notifications.models import notify
+        url = reverse('orders:order_detail', kwargs={'pk': self.object.pk})
+        notify(
+            recipient=self.object.designer,
+            title='Order baru: {}'.format(self.object.order_number),
+            message='Order dari {} senilai Rp {:,.0f} menunggu diproses.'.format(
+                self.object.customer, float(self.object.total_amount)),
+            url=url,
+        )
+        notify(
+            role_code='ADMIN',
+            title='Order baru: {}'.format(self.object.order_number),
+            message='{} membuat order untuk {}.'.format(
+                self.request.user.username, self.object.customer),
+            url=url,
+        )
+        return response
 
 
 class OrderUpdateView(RoleRequiredMixin, UpdateView):

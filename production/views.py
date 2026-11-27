@@ -72,7 +72,8 @@ class ProductionCreateView(RoleRequiredMixin, CreateView):
         self.preselect_order = None
         if order_pk:
             self.preselect_order = get_object_or_404(Order, pk=order_pk)
-            if request.user.has_role('DESIGNER'):
+            # Cek autentikasi dulu agar request anonim tidak error 500.
+            if request.user.is_authenticated and request.user.has_role('DESIGNER'):
                 if self.preselect_order.designer_id not in (None, request.user.pk):
                     return self.handle_no_permission()
         return super().dispatch(request, *args, **kwargs)
@@ -227,7 +228,8 @@ class MaterialRequestCreateView(RoleRequiredMixin, CreateView):
         self.preselect_production = None
         if production_pk:
             self.preselect_production = get_object_or_404(Production, pk=production_pk)
-            if request.user.has_role('DESIGNER') and self.preselect_production.designer_id != request.user.pk:
+            if (request.user.is_authenticated and request.user.has_role('DESIGNER')
+                    and self.preselect_production.designer_id != request.user.pk):
                 return self.handle_no_permission()
         return super().dispatch(request, *args, **kwargs)
 
@@ -267,7 +269,17 @@ class MaterialRequestCreateView(RoleRequiredMixin, CreateView):
         form.instance.created_by = self.request.user
         form.instance.updated_by = self.request.user
         messages.success(self.request, 'Material request created.')
-        return super().form_valid(form)
+        response = super().form_valid(form)
+        # Notifikasi: permintaan material baru menunggu persetujuan.
+        from notifications.models import notify_admins
+        notify_admins(
+            title='Material request baru',
+            message='{} meminta {} {} untuk produksi.'.format(
+                self.request.user.username,
+                form.instance.quantity, form.instance.material.name),
+            url='/production/',
+        )
+        return response
 
 
 @login_required
@@ -328,6 +340,16 @@ def material_request_action(request, pk):
             req.updated_by = request.user
             req.save(update_fields=['status', 'approved_by', 'updated_at', 'updated_by'])
             messages.success(request, 'Material request rejected.')
+        # Notifikasi hasil aksi ke peminta material.
+        if req.status != MaterialRequest.Status.PENDING:
+            from notifications.models import notify
+            notify(
+                recipient=req.requested_by,
+                title='Material request {}'.format(req.get_status_display().lower()),
+                message='Permintaan {} {} sudah {} oleh {}.'.format(
+                    req.quantity, req.material.name,
+                    req.get_status_display().lower(), request.user.username),
+            )
     return JsonResponse({'ok': True, 'new_status': req.get_status_display()})
 
 
@@ -342,7 +364,8 @@ class MaterialUsageCreateView(RoleRequiredMixin, CreateView):
         self.preselect_production = None
         if production_pk:
             self.preselect_production = get_object_or_404(Production, pk=production_pk)
-            if request.user.has_role('DESIGNER') and self.preselect_production.designer_id not in (None, request.user.pk):
+            if (request.user.is_authenticated and request.user.has_role('DESIGNER')
+                    and self.preselect_production.designer_id not in (None, request.user.pk)):
                 return self.handle_no_permission()
         return super().dispatch(request, *args, **kwargs)
 
@@ -477,9 +500,9 @@ class QualityControlCreateView(RoleRequiredMixin, CreateView):
         self.preselect_order = None
         if order_pk:
             self.preselect_order = get_object_or_404(Order, pk=order_pk)
-            if request.user.has_role('DESIGNER'):
-                if self.preselect_order.designer_id not in (None, request.user.pk):
-                    return self.handle_no_permission()
+            if (request.user.is_authenticated and request.user.has_role('DESIGNER')
+                    and self.preselect_order.designer_id not in (None, request.user.pk)):
+                return self.handle_no_permission()
         return super().dispatch(request, *args, **kwargs)
 
     def get_success_url(self):
@@ -581,9 +604,9 @@ class FittingCreateView(RoleRequiredMixin, CreateView):
         self.preselect_order = None
         if order_pk:
             self.preselect_order = get_object_or_404(Order, pk=order_pk)
-            if request.user.has_role('DESIGNER'):
-                if self.preselect_order.designer_id not in (None, request.user.pk):
-                    return self.handle_no_permission()
+            if (request.user.is_authenticated and request.user.has_role('DESIGNER')
+                    and self.preselect_order.designer_id not in (None, request.user.pk)):
+                return self.handle_no_permission()
         return super().dispatch(request, *args, **kwargs)
 
     def get_success_url(self):

@@ -37,6 +37,14 @@ def record_payment(request, transaction_pk):
         payment.status = Payment.Status.PENDING
         payment.save()
         messages.success(request, 'Pembayaran dicatat. Menunggu konfirmasi.')
+        # Notifikasi: ada pembayaran menunggu konfirmasi admin.
+        from notifications.models import notify_admins
+        notify_admins(
+            title='Pembayaran menunggu konfirmasi',
+            message='{} membayar Rp {:,.0f} untuk {}.'.format(
+                request.user.username, float(payment.amount), tx.transaction_number),
+            url='/payments/confirm/{}/'.format(payment.pk),
+        )
         return JsonResponse({'ok': True, 'payment_id': payment.pk})
     return JsonResponse({'error': form.errors.as_json()}, status=400)
 
@@ -253,10 +261,14 @@ def transaction_payments(request, transaction_pk):
         messages.error(request, 'Tidak diizinkan.')
         return redirect('core:dashboard')
     payments = tx.payments.all().select_related('confirmed_by')
+    has_pending_payment = tx.payments.filter(
+        status=Payment.Status.PENDING
+    ).exists()
     return render(request, 'payments/transaction_payments.html', {
         'title': 'Pembayaran Transaksi',
         'transaction': tx,
         'payments': payments,
+        'has_pending_payment': has_pending_payment,
     })
 
 
