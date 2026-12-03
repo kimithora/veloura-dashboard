@@ -538,3 +538,10 @@ python manage.py migrate
 - Monetary values use Django `DecimalField` (never floats).
 - Historical transactions are preserved when products/customers are archived.
 - Automated test suite: **160 tests** (`python manage.py test`) covering authentication, POS, payments, and the full custom-order/designer workflow. Manual smoke scripts (`run_member_smoke.py`, `run_final.py`) are still available for end-to-end checks against the development database.
+
+```python -m venv .venv
+django-admin startproject config .
+python manage,py startapp account
+python manage.py makemigrations
+python manage.py migrate
+python manage.py runserver 8000

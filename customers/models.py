@@ -1,3 +1,5 @@
+from decimal import Decimal
+
 from django.core.validators import MinValueValidator
 from django.db import models
 from django.conf import settings
@@ -29,7 +31,7 @@ class Customer(BaseModel, AuditMixin):
     notes = models.TextField(blank=True)
     source = models.CharField(max_length=16, choices=Source.choices, default=Source.WALK_IN)
     total_spending = models.DecimalField(
-        max_digits=14, decimal_places=2, default=0,
+        max_digits=14, decimal_places=2, default=Decimal('0'),
         validators=[MinValueValidator(0)],
     )
 

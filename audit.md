@@ -198,6 +198,165 @@ Smoke test "Custom Order Payment": record DP 300rb → confirm → dp=300rb ✅;
 
 ---
 
+## Audit 27 November 2026 — Pasca Fase 6 (Notifikasi, Analytics, Dokumen)
+
+**Cakupan:** seluruh route GET (95 pola URL), test suite penuh, serta kode yang ditambahkan pada Fase 6 (`notifications`, `analytics`, `documents`, pencarian global, dan integrasi notifikasi).
+**Metode:** `python manage.py check`, `python manage.py test` (160 test), smoke test semua route dengan user asli (`kimi`/ADMIN, `tania`/CASHIER, `designer`/DESIGNER, `veloura`/ADMIN), dan probe terisolasi untuk tiap dugaan bug.
+
+### Ringkasan Eksekusi
+
+| Pemeriksaan | Hasil |
+|-------------|-------|
+| `python manage.py check` | **0 issue** |
+| `python manage.py test` | **160 test, OK** (416 detik), **exit code 0** saat dijalankan tanpa pipeline `2>&1` |
+| Smoke test 95 route (tanpa parameter) | **tidak ada HTTP 500**; hanya 403/404 yang memang sesuai hak akses/parameter |
+| `makemigrations --check --dry-run` | **No changes detected** (model dan migrasi sinkron) |
+| Migrasi `notifications` | **sudah diterapkan** (`[X] 0001_initial`) |
+
+### E-1 — “Exited with code 1” padahal test OK (bukan bug aplikasi)
+
+**Gejala:** perintah `python manage.py test ... 2>&1 | Select-Object/Select-String` menampilkan `Ran 160 tests ... OK`, tetapi terminal melaporkan **Exited with code 1**.
+
+**Penyebab:** bukan kegagalan Django. PowerShell 5.1 mengubah **stderr** dari native command (`python`) menjadi `ErrorRecord` (`NativeCommandError`) ketika dialirkan lewat pipeline (`2>&1 | ...`). Harness/terminal menghitung adanya error record itu sebagai exit code 1, walaupun proses Python sendiri keluar dengan 0.
+
+**Bukti:**
+
+```powershell
+# Dipipe: tool melaporkan "Exited with code 1"
+python -c "import sys; sys.stderr.write('err\n')" 2>&1 | Select-Object -Last 1
+
+# Tanpa pipe: exit code asli 0
+python -c "import sys; sys.stderr.write('err\n')"; $LASTEXITCODE   # 0
+
+# Subset test tanpa pipe juga 0
+python manage.py test notifications; $LASTEXITCODE                # 0
+
+# Full suite 160 test, output diarahkan ke file (bukan pipeline 2>&1)
+python manage.py test --verbosity 1 *> test.log; $LASTEXITCODE    # 0
+```
+
+**Kesimpulan:** test suite **lulus**. Exit code 1 hanya artefak pipeline PowerShell. Untuk CI/verifikasi, jalankan tanpa `2>&1` ke pipeline, atau lewat `cmd`:
+
+```powershell
+cmd /c "python manage.py test > test.log 2>&1"
+```
+
+### Temuan Bug Nyata (belum diperbaiki)
+
+| ID | Prioritas | Masalah | File | Dampak |
+|----|-----------|---------|------|--------|
+| A-1 | **P1** | Pencarian global menampilkan **order milik designer lain** ke designer | `core/views.py` (`search`) | Kebocoran data order (nomor order, nama pelanggan, status) |
+| A-2 | **P1** | Status `is_read` notifikasi role-wide bersifat **global**, bukan per user | `notifications/models.py`, `notifications/views.py` | Satu admin membaca → notifikasi hilang dari admin lain |
+| A-3 | **P1** | User **tanpa role** melihat notifikasi pribadi user lain | `notifications/views.py`, `notifications/context_processors.py` | Kebocoran isi notifikasi (laten; belum ada user tanpa role) |
+| A-4 | **P2** | Ekspor CSV hanya berisi **25 baris pertama** (satu halaman) | `analytics/views.py` (`SalesReportView._csv`) | Laporan CSV tidak lengkap, tidak cocok dengan ringkasan total |
+| A-5 | **P2** | Designer bisa melihat **semua bukti pembayaran** pelanggan (POS & custom order) | `documents/views.py`, `templates/documents/index.html` | Privasi/finansial: bukti transfer pelanggan terbuka untuk role designer |
+
+#### A-1 — Pencarian global membocorkan order designer lain
+
+`core/views.py` membangun hasil `Order` tanpa filter kepemilikan:
+
+```python
+results['Order'] = [
+    ... for o in Order.objects.filter(
+        Q(order_number__icontains=like)
+        | Q(customer__full_name__icontains=like)
+    )[:10]
+]
+```
+
+Padahal `OrderListView`/`OrderDetailView` membatasi designer ke `Q(designer=user) | Q(designer__isnull=True)`. Akibatnya designer dapat menemukan nomor order, nama pelanggan, dan status order designer lain lewat `/search/?q=...` (tautan detailnya nanti 403/404, tetapi datanya sudah terlanjur tampil).
+
+**Bukti probe:** designer `d1` mencari nomor order milik `d2` → `status=200`, nomor order **visible=True**.
+
+**Rekomendasi:** terapkan filter yang sama dengan list order:
+
+```python
+orders = Order.objects.filter(
+    Q(order_number__icontains=like) | Q(customer__full_name__icontains=like)
+)
+if code == 'DESIGNER':
+    orders = orders.filter(Q(designer=request.user) | Q(designer__isnull=True))
+results['Order'] = [... for o in orders[:10]]
+```
+
+Alternatif: sembunyikan kategori Order untuk designer.
+
+#### A-2 — Notifikasi role-wide: satu `is_read` untuk semua user
+
+`notify_admins()`/`notify_role()` membuat **satu baris** `Notification` dengan `role_code='ADMIN'`. Karena `is_read` hanya satu boolean pada baris itu, `mark_read()` dan `MarkAllReadView.post()` mengubah status untuk **semua** admin sekaligus. Bell counter (`notification_count`) juga menghitung baris yang sama.
+
+**Bukti probe:** dua admin (`adm1`, `adm2`), satu notifikasi role ADMIN. `adm1` menandai dibaca → `adm2` melihat `unread_count=0` (seharusnya 1).
+
+Ini nyata di database sekarang karena ada **dua user ADMIN** (`kimi`, `veloura`).
+
+**Rekomendasi (pilih salah satu):**
+1. **Fan-out per penerima (paling sederhana):** `notify_role()` membuat satu baris per user dengan role tersebut (`recipient=user`, `role_code` tetap diisi untuk label). Semua query `recipient=user` menjadi benar tanpa model baru.
+2. **Tabel status baca terpisah:** tambah model `NotificationRead(notification, user)` dan hitung unread dengan `~Exists(...)`. Lebih hemat baris, tetapi mengubah view, context processor, dan test.
+
+Untuk skala aplikasi ini, opsi 1 cukup dan paling kecil risikonya.
+
+#### A-3 — User tanpa role melihat notifikasi pribadi user lain
+
+`NotificationListView.get_queryset()` dan `notification_count()` memakai:
+
+```python
+Q(recipient=user) | Q(role_code=user.role.code if user.role else '')
+```
+
+`role_code` default-nya string kosong. Notifikasi pribadi (`recipient=admin`) juga memiliki `role_code=''`. Jadi user yang **tidak punya role** cocok dengan `Q(role_code='')` dan melihat notifikasi pribadi milik user lain.
+
+**Bukti probe:** user `norole` melihat notifikasi berjudul “Pesan Pribadi Admin” milik admin → **True**.
+
+**Rekomendasi:** hanya tambahkan klausa role jika role benar-benar ada:
+
+```python
+qs = Notification.objects.filter(recipient=user)
+if user.role:
+    qs = Notification.objects.filter(
+        Q(recipient=user) | Q(role_code=user.role.code))
+```
+
+Terapkan pola yang sama di `notifications/context_processors.py`, `NotificationListView`, dan `MarkAllReadView`. Sebaiknya `notify()` juga menolak kombinasi `recipient` dan `role_code` yang keduanya kosong (sudah) serta memvalidasi `role_code` terhadap `Role.Code`.
+
+#### A-4 — CSV laporan penjualan hanya mengekspor halaman pertama
+
+`SalesReportView.get_context_data()` mem-paginasi queryset (25/halaman) dan menaruh **Page** ke `context['transactions']`. `_csv()` kemudian mengiterasi `context['transactions']`, sehingga CSV maksimal 25 transaksi, sementara kartu ringkasan (`totals`) menghitung **seluruh** transaksi pada rentang tanggal. Hasilnya laporan tidak konsisten.
+
+**Bukti probe:** 30 transaksi PAID → CSV berisi **26 baris** (1 header + 25 data), bukan 31.
+
+**Rekomendasi:** simpan queryset penuh terpisah untuk ekspor:
+
+```python
+self.all_transactions = transactions          # sebelum Paginator
+...
+def _csv(self, context):
+    for t in self.all_transactions.select_related(...).prefetch_related(...):
+        ...
+```
+
+Tambahkan test dengan >25 transaksi agar regresi tertangkap.
+
+#### A-5 — Bukti pembayaran pelanggan terlihat oleh designer
+
+`documents.index` mengizinkan `ADMIN`, `CASHIER`, dan `DESIGNER`, lalu menampilkan **semua** `Payment` dan `OrderPayment` yang punya `payment_proof`. Tombol “Buka” memakai `d.url` (langsung `MEDIA_URL`), bukan endpoint terautentikasi `documents:serve`.
+
+Dampak:
+- Designer dapat melihat daftar dan membuka bukti transfer/DP seluruh pelanggan, termasuk transaksi POS yang bukan bagian pekerjaannya.
+- Saat `DEBUG=True`, `config/urls.py` menambahkan `static(MEDIA_URL, ...)`; file media dapat diakses tanpa cek login jika URL-nya diketahui. Di produksi, media biasanya disajikan web server tanpa auth.
+
+**Rekomendasi:**
+- Batasi dokumen pembayaran ke `ADMIN`/`CASHIER`; untuk designer hanya tampilkan dokumen order yang ditugaskan kepadanya.
+- Sajikan file melalui `documents:serve` (sudah ada pengecekan login/role dan path traversal) dengan otorisasi per objek, bukan `MEDIA_URL` mentah.
+- Di produksi, lindungi direktori media (X-Accel-Redirect/nginx auth request atau endpoint terautentikasi).
+
+### Catatan Audit
+
+- Smoke test route memakai database demo yang saat ini kosong; halaman detail berparameter tidak diuji di sana, tetapi sudah tercakup 160 test otomatis.
+- Bug A-1 s/d A-5 **belum diubah** pada audit ini — dokumen ini hanya mencatat temuan, akar masalah, bukti, dan rekomendasi.
+- Setelah perbaikan, tambahkan test regresi: isolasi order pada pencarian, status baca notifikasi multi-admin, user tanpa role, CSV >25 baris, dan akses dokumen pembayaran per role.
+
+---
+
 ## Catatan
 
 - Seluruh bug di atas diuji via smoke test manual end-to-end (login sebagai `designer` & `cashier`; buat order → measurement → design → production → request → usage → fitting → QC). Semua HTTP 200 beserta status DB (`created_by`/`updated_by`, `designer` otomatis, klaim unassigned). Check `python manage.py check` lolos.
@@ -205,5 +364,5 @@ Smoke test "Custom Order Payment": record DP 300rb → confirm → dp=300rb ✅;
 - Tes data (`Full smoke order`, dll.) sudah dibersihkan dari database; seluruh data bisnis dikosongkan lagi pada 19 Nov 2026 untuk demo.
 - Test otomatis tersedia sejak Fase 6 dan diperluas pada 20 Nov 2026: **160 test** pada `accounts`, `sales`, `payments`, `orders`, `designs`, `production`, `analytics`, `notifications`, dan `documents` (akses role, alur POS/pembayaran, workflow designer, render halaman, CSV export, isolasi notifikasi, proteksi path traversal, pencarian global). `python manage.py test` lolos semua. Rincian di [progress.md](./progress.md#pengujian-otomatis-20-november-2026).
 - `analytics/`, `notifications/`, `documents/` **sudah bukan placeholder** — lihat progress.md Fase 6.
-- Perubahan N-1 s/d N-6 masih berupa working tree yang belum di-commit.
+- Perubahan N-1 s/d N-6 sudah di-commit dan di-push pada 27 Nov 2026 (commit `2959516`..`59ce44d`).
 
